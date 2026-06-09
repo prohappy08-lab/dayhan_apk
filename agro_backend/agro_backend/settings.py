@@ -8,14 +8,18 @@ import environ
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # Настройки окружения читаются из файла .env рядом с manage.py.
-env = environ.Env(DEBUG=(bool, True))
+env = environ.Env(
+    DEBUG=(bool, True),
+    POSTGRES_CONN_MAX_AGE=(int, 60),
+    POSTGRES_CONNECT_TIMEOUT=(int, 5),
+)
 environ.Env.read_env(BASE_DIR / ".env")
 
 SECRET_KEY = env("SECRET_KEY", default="django-insecure-agro-app-development-key")
 DEBUG = env.bool("DEBUG", default=True)
-API_BASE_URL = env("API_BASE_URL", default="http://127.0.0.1:8000")
+API_BASE_URL = env("API_BASE_URL", default="http://91.232.103.33")
 
-ALLOWED_HOSTS = ["*"]
+ALLOWED_HOSTS = env.list("ALLOWED_HOSTS", default=["*"])
 
 
 # Стандартные приложения Django, сторонние пакеты и локальные apps/.
@@ -32,6 +36,7 @@ INSTALLED_APPS = [
     "apps.products",
     "apps.banners",
     "apps.auth_check",
+    "apps.chat",
 ]
 
 MIDDLEWARE = [
@@ -66,13 +71,39 @@ TEMPLATES = [
 WSGI_APPLICATION = "agro_backend.wsgi.application"
 
 
-# SQLite достаточно для локальной разработки и простого мобильного backend.
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
+DATABASE_URL = env("DATABASE_URL", default="")
+DB_ENGINE = env("DB_ENGINE", default="postgresql").lower()
+
+if DATABASE_URL:
+    DATABASES = {"default": env.db("DATABASE_URL")}
+elif DB_ENGINE in {"sqlite", "sqlite3"}:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": env("SQLITE_NAME", default=str(BASE_DIR / "db.sqlite3")),
+        }
     }
-}
+else:
+    POSTGRES_OPTIONS = {
+        "connect_timeout": env.int("POSTGRES_CONNECT_TIMEOUT", default=5),
+    }
+    POSTGRES_SSLMODE = env("POSTGRES_SSLMODE", default="")
+    if POSTGRES_SSLMODE:
+        POSTGRES_OPTIONS["sslmode"] = POSTGRES_SSLMODE
+
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": env("POSTGRES_DB", default="agro_backend"),
+            "USER": env("POSTGRES_USER", default="agro_user"),
+            "PASSWORD": env("POSTGRES_PASSWORD", default=""),
+            "HOST": env("POSTGRES_HOST", default="127.0.0.1"),
+            "PORT": env("POSTGRES_PORT", default="5432"),
+            "CONN_MAX_AGE": env.int("POSTGRES_CONN_MAX_AGE", default=60),
+        }
+    }
+    if POSTGRES_OPTIONS:
+        DATABASES["default"]["OPTIONS"] = POSTGRES_OPTIONS
 
 
 # Валидаторы паролей используются Django Admin и стандартной auth-системой.

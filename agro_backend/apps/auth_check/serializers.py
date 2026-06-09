@@ -17,5 +17,6 @@ class PhoneCheckSerializer(serializers.Serializer):
     """Описывает формат ответа GET /auth/check."""
 
     phone = serializers.CharField()
+    user_phone = serializers.CharField(allow_blank=True)
     exists = serializers.BooleanField()
     status = serializers.CharField()

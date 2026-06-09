@@ -9,4 +9,4 @@ class RemoteConfigSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = RemoteConfig
-        fields = ("admin_numbers", "owner_numbers", "api_url", "translations")
+        fields = ("admin_numbers", "owner_numbers", "api_url", "maintenance_mode", "translations")

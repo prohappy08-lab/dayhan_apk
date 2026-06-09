@@ -8,4 +8,4 @@ from .models import RemoteConfig
 class RemoteConfigAdmin(admin.ModelAdmin):
     """Удобное отображение глобальных настроек в админке."""
 
-    list_display = ("id", "api_url", "updated_at")
+    list_display = ("id", "api_url", "maintenance_mode", "updated_at")
