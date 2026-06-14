@@ -11,6 +11,7 @@ import 'package:second_project/features/views.dart';
 
 class ApiService {
   static const String _phoneKey = 'user_phone';
+  static const Duration _configRequestTimeout = Duration(seconds: 2);
 
   // Используем baseUrl из AppConfig
   final Dio dio = Dio(BaseOptions(
@@ -22,12 +23,21 @@ class ApiService {
 
   Future<void> fetchRemoteConfig() async {
     try {
-      final response = await http.get(Uri.parse('${AppConfig.baseUrl}/settings/'));
+      Map<String, dynamic>? data;
+      String? resolvedApiUrl;
+      for (final baseUrl in AppConfig.apiBaseUrlCandidates) {
+        data = await _fetchConfigFrom(baseUrl);
+        if (data == null) continue;
+        resolvedApiUrl = await _resolveApiUrl(data, baseUrl);
+        break;
+      }
 
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
+      if (data == null || resolvedApiUrl == null) {
+        debugPrint("Backend settings API is unavailable");
+        return;
+      }
 
-        if (data['admin_numbers'] != null) {
+      if (data['admin_numbers'] != null) {
           AppConfig.adminNumbers = {
             AppConfig.registrationAdminPhone,
             ...List<String>.from(data['admin_numbers']),
@@ -40,11 +50,8 @@ class ApiService {
           }.map(AppConfig.normalizePhone).where((phone) => phone.isNotEmpty).toSet().toList();
         }
 
-        if (data['api_url'] != null) {
-          final apiUrl = _normalizeBaseUrl(data['api_url'].toString());
-          AppConfig.baseUrl = apiUrl;
-          dio.options.baseUrl = apiUrl;
-        }
+        AppConfig.baseUrl = resolvedApiUrl;
+        dio.options.baseUrl = resolvedApiUrl;
 
         if (data['translations'] != null && data['translations'][AppConfig.currentLang] != null) {
           AppConfig.updateTranslations(data['translations'][AppConfig.currentLang]);
@@ -64,8 +71,47 @@ class ApiService {
     return AppConfig.normalizePhone(prefs.getString(_phoneKey) ?? "");
   }
 
+  Future<Map<String, dynamic>?> _fetchConfigFrom(String baseUrl) async {
+    try {
+      final normalizedBaseUrl = _normalizeBaseUrl(baseUrl);
+      final response = await http
+          .get(Uri.parse('$normalizedBaseUrl/settings/'))
+          .timeout(_configRequestTimeout);
+
+      if (response.statusCode != 200) {
+        debugPrint("Backend config $normalizedBaseUrl/status=${response.statusCode}");
+        return null;
+      }
+
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) return decoded;
+      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+    } catch (e) {
+      debugPrint("Backend config unavailable ($baseUrl): $e");
+    }
+
+    return null;
+  }
+
+  Future<String> _resolveApiUrl(Map<String, dynamic> data, String sourceBaseUrl) async {
+    final sourceUrl = _normalizeBaseUrl(sourceBaseUrl);
+    final apiUrl = _normalizeBaseUrl(data['api_url']?.toString() ?? "");
+
+    if (apiUrl.isEmpty || apiUrl == sourceUrl) {
+      return sourceUrl;
+    }
+
+    final apiConfig = await _fetchConfigFrom(apiUrl);
+    if (apiConfig != null) {
+      return apiUrl;
+    }
+
+    debugPrint("Backend api_url unavailable ($apiUrl), keeping $sourceUrl");
+    return sourceUrl;
+  }
+
   String _normalizeBaseUrl(String url) {
-    return url.trim().replaceFirst(RegExp(r'/+$'), '');
+    return AppConfig.normalizeBaseUrl(url);
   }
 
   String _fileName(String path) {

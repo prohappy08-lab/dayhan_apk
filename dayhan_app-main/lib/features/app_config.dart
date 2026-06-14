@@ -4,7 +4,37 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class AppConfig {
-  static String baseUrl = "http://91.232.103.33";
+  static const String productionBaseUrl = "http://91.232.103.148";
+  static const String _envBaseUrl = String.fromEnvironment('API_BASE_URL');
+
+  static String get _defaultBaseUrl {
+    final configuredUrl = _envBaseUrl.trim();
+    if (configuredUrl.isNotEmpty) return configuredUrl;
+    return productionBaseUrl;
+  }
+
+  static String normalizeBaseUrl(String url) {
+    return url.trim().replaceFirst(RegExp(r'/+$'), '');
+  }
+
+  static String baseUrl = normalizeBaseUrl(_defaultBaseUrl);
+
+  static List<String> get apiBaseUrlCandidates {
+    final candidates = <String>[
+      baseUrl,
+      _defaultBaseUrl,
+      productionBaseUrl,
+      "http://127.0.0.1:8000",
+      "http://localhost:8000",
+      "http://10.0.2.2:8000",
+    ];
+    final seen = <String>{};
+    return candidates
+        .map(normalizeBaseUrl)
+        .where((url) => url.isNotEmpty && seen.add(url))
+        .toList();
+  }
+
   static const String registrationAdminPhone = "+99362365795";
   static const String ownerPhone = "+99364300191";
   static String currentLang = "tm";

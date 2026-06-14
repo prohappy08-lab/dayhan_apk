@@ -13,10 +13,24 @@ from .models import RemoteConfig, default_admin_numbers, default_owner_numbers, 
 from .serializers import RemoteConfigSerializer
 
 
+DEFAULT_API_BASE_URL = "http://91.232.103.148"
+LEGACY_API_BASE_URLS = {
+    DEFAULT_API_BASE_URL,
+    "http://91.232.103.33",
+    "http://127.0.0.1:8000",
+    "http://localhost:8000",
+}
+
+
+def configured_api_base_url():
+    return str(getattr(settings, "API_BASE_URL", DEFAULT_API_BASE_URL) or "").strip().rstrip("/")
+
+
 def get_remote_config():
     config = RemoteConfig.objects.order_by("id").first()
     if config is not None:
         changed = False
+        settings_api_url = configured_api_base_url()
         admin_numbers = merge_numbers(config.admin_numbers, default_admin_numbers())
         owner_numbers = merge_numbers(config.owner_numbers, default_owner_numbers())
 
@@ -31,9 +45,16 @@ def get_remote_config():
             if normalized_api_url != config.api_url:
                 config.api_url = normalized_api_url
                 changed = True
-            if normalized_api_url in {"http://127.0.0.1:8000", "http://localhost:8000"}:
-                config.api_url = getattr(settings, "API_BASE_URL", "http://91.232.103.33").rstrip("/")
+            if (
+                settings_api_url
+                and normalized_api_url in LEGACY_API_BASE_URLS
+                and normalized_api_url != settings_api_url
+            ):
+                config.api_url = settings_api_url
                 changed = True
+        elif settings_api_url:
+            config.api_url = settings_api_url
+            changed = True
 
         if changed:
             config.save(update_fields=["admin_numbers", "owner_numbers", "api_url", "updated_at"])
@@ -43,7 +64,7 @@ def get_remote_config():
     return RemoteConfig.objects.create(
         admin_numbers=default_admin_numbers(),
         owner_numbers=default_owner_numbers(),
-        api_url=getattr(settings, "API_BASE_URL", "http://91.232.103.33").rstrip("/"),
+        api_url=configured_api_base_url(),
         translations=default_translations(),
     )
 

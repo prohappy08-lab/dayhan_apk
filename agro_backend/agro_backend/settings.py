@@ -17,7 +17,7 @@ environ.Env.read_env(BASE_DIR / ".env")
 
 SECRET_KEY = env("SECRET_KEY", default="django-insecure-agro-app-development-key")
 DEBUG = env.bool("DEBUG", default=True)
-API_BASE_URL = env("API_BASE_URL", default="http://91.232.103.33")
+API_BASE_URL = env("API_BASE_URL", default="http://91.232.103.148")
 
 ALLOWED_HOSTS = env.list("ALLOWED_HOSTS", default=["*"])
 
