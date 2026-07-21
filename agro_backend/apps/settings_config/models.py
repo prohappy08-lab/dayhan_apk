@@ -26,7 +26,7 @@ class RemoteConfig(models.Model):
 
     admin_numbers = models.JSONField(default=default_admin_numbers)
     owner_numbers = models.JSONField(default=default_owner_numbers)
-    api_url = models.CharField(max_length=255, default="http://91.232.103.148")
+    api_url = models.CharField(max_length=255, default="http://5.180.42.145")
     maintenance_mode = models.BooleanField(default=False)
     translations = models.JSONField(default=default_translations)
     updated_at = models.DateTimeField(auto_now=True)

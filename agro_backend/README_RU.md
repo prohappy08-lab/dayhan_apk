@@ -140,7 +140,7 @@ python manage.py runserver
 API будет доступен по адресу:
 
 ```text
-http://127.0.0.1:8000
+http://5.180.42.145
 ```
 
 ## Endpoints
@@ -155,7 +155,7 @@ http://127.0.0.1:8000
 {
   "admin_numbers": ["+99361234567"],
   "owner_numbers": ["+99365678901"],
-  "api_url": "http://127.0.0.1:8000",
+  "api_url": "http://5.180.42.145",
   "translations": {
     "tm": {},
     "ru": {}
@@ -186,7 +186,7 @@ http://127.0.0.1:8000
     "description": "Янги хосыл",
     "location": "Ашгабат",
     "category": "gokOnumler",
-    "image_url": "http://127.0.0.1:8000/media/products/foto.jpg",
+    "image_url": "http://5.180.42.145/media/products/foto.jpg",
     "user_number": "+99361234567",
     "created_at": "2024-01-15"
   }
@@ -212,7 +212,7 @@ image
 Пример curl:
 
 ```bash
-curl -X POST http://127.0.0.1:8000/products \
+curl -X POST http://5.180.42.145/products \
   -F "name=Картошка" \
   -F "price=42.5" \
   -F "description=Янги хосыл" \
@@ -231,7 +231,7 @@ curl -X POST http://127.0.0.1:8000/products \
 Пример:
 
 ```bash
-curl -X DELETE http://127.0.0.1:8000/products/1/
+curl -X DELETE http://5.180.42.145/products/1/
 ```
 
 Ответ при успехе:
@@ -254,7 +254,7 @@ curl -X DELETE http://127.0.0.1:8000/products/1/
 [
   {
     "slot_key": "slot_home_1",
-    "image_url": "http://127.0.0.1:8000/media/banners/banner.jpg"
+    "image_url": "http://5.180.42.145/media/banners/banner.jpg"
   }
 ]
 ```
@@ -273,7 +273,7 @@ image
 Пример:
 
 ```bash
-curl -X POST http://127.0.0.1:8000/banners/upload \
+curl -X POST http://5.180.42.145/banners/upload \
   -F "slot_key=slot_home_1" \
   -F "image=@banner.jpg"
 ```
@@ -283,7 +283,7 @@ curl -X POST http://127.0.0.1:8000/banners/upload \
 ```json
 {
   "slot_key": "slot_home_1",
-  "image_url": "http://127.0.0.1:8000/media/banners/banner.jpg"
+  "image_url": "http://5.180.42.145/media/banners/banner.jpg"
 }
 ```
 
@@ -294,7 +294,7 @@ curl -X POST http://127.0.0.1:8000/banners/upload \
 Пример:
 
 ```bash
-curl -X DELETE http://127.0.0.1:8000/banners/clear/slot_home_1/
+curl -X DELETE http://5.180.42.145/banners/clear/slot_home_1/
 ```
 
 Ответ при успехе:
@@ -352,7 +352,7 @@ MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 ```
 
-В режиме `DEBUG=True` главный `urls.py` раздаёт media-файлы через `static()`. Поэтому ссылки вида `http://127.0.0.1:8000/media/products/foto.jpg` будут открываться локально.
+В режиме `DEBUG=True` главный `urls.py` раздаёт media-файлы через `static()`. Поэтому ссылки вида `http://5.180.42.145/media/products/foto.jpg` будут открываться через настроенный сервер.
 
 API проверяет загружаемые файлы через Pillow. Если файл не является изображением, backend вернёт `400`.
 
@@ -361,7 +361,7 @@ API проверяет загружаемые файлы через Pillow. Ес
 Админка доступна по адресу:
 
 ```text
-http://127.0.0.1:8000/admin/
+http://5.180.42.145/admin/
 ```
 
 Через Django Admin можно:
@@ -394,7 +394,7 @@ python manage.py createsuperuser
 ```env
 SECRET_KEY=your-secret-key-here
 DEBUG=True
-API_BASE_URL=http://127.0.0.1:8000
+API_BASE_URL=http://5.180.42.145
 ```
 
 `SECRET_KEY` используется Django.

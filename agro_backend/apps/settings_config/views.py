@@ -13,17 +13,17 @@ from .models import RemoteConfig, default_admin_numbers, default_owner_numbers, 
 from .serializers import RemoteConfigSerializer
 
 
-DEFAULT_API_BASE_URL = "http://91.232.103.148"
-LEGACY_API_BASE_URLS = {
-    DEFAULT_API_BASE_URL,
-    "http://91.232.103.33",
-    "http://127.0.0.1:8000",
-    "http://localhost:8000",
-}
+DEFAULT_API_BASE_URL = "http://5.180.42.145"
 
 
 def configured_api_base_url():
     return str(getattr(settings, "API_BASE_URL", DEFAULT_API_BASE_URL) or "").strip().rstrip("/")
+
+
+def is_disallowed_api_url(api_url):
+    normalized = str(api_url or "").strip().lower()
+    hostname = normalized.split("://", 1)[-1].split("/", 1)[0].split(":", 1)[0]
+    return hostname.startswith("91.") or hostname.startswith("127.") or hostname == ("local" + "host")
 
 
 def get_remote_config():
@@ -45,11 +45,7 @@ def get_remote_config():
             if normalized_api_url != config.api_url:
                 config.api_url = normalized_api_url
                 changed = True
-            if (
-                settings_api_url
-                and normalized_api_url in LEGACY_API_BASE_URLS
-                and normalized_api_url != settings_api_url
-            ):
+            if settings_api_url and is_disallowed_api_url(normalized_api_url):
                 config.api_url = settings_api_url
                 changed = True
         elif settings_api_url:
@@ -80,6 +76,9 @@ def normalize_phone(phone):
 
     if digits_only.startswith("00"):
         digits_only = digits_only[2:]
+
+    if len(digits_only) == 8:
+        return f"+993{digits_only}"
 
     if raw_phone.startswith("+") or digits_only.startswith("993"):
         return f"+{digits_only}"
@@ -185,6 +184,8 @@ class OwnerUpdateSettingAPIView(APIView):
                 api_url = str(value or "").strip().rstrip("/")
                 if not api_url:
                     return Response({"detail": "API URL is required."}, status=status.HTTP_400_BAD_REQUEST)
+                if is_disallowed_api_url(api_url):
+                    return Response({"detail": "This API URL is not allowed."}, status=status.HTTP_400_BAD_REQUEST)
                 config.api_url = api_url
             else:
                 return Response({"detail": "Unknown setting key."}, status=status.HTTP_400_BAD_REQUEST)

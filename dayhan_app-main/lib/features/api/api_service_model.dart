@@ -49,6 +49,18 @@ class ApiService {
             ...List<String>.from(data['owner_numbers']),
           }.map(AppConfig.normalizePhone).where((phone) => phone.isNotEmpty).toSet().toList();
         }
+        if (data['sms_registration_phone'] != null) {
+          final smsPhone = AppConfig.normalizePhone(data['sms_registration_phone'].toString());
+          if (smsPhone.isNotEmpty) {
+            AppConfig.smsRegistrationPhone = smsPhone;
+          }
+        }
+        if (data['sms_registration_text'] != null) {
+          final smsText = data['sms_registration_text'].toString().trim();
+          if (smsText.isNotEmpty) {
+            AppConfig.smsRegistrationText = smsText;
+          }
+        }
 
         AppConfig.baseUrl = resolvedApiUrl;
         dio.options.baseUrl = resolvedApiUrl;
@@ -304,7 +316,7 @@ class ApiService {
     return null;
   }
 
-  Future<Map<String, dynamic>?> registerPhoneAfterSms(String phone) async {
+  Future<Map<String, dynamic>?> startSmsRegistration(String phone) async {
     try {
       final response = await dio.post(
         '/auth/register',
@@ -317,6 +329,10 @@ class ApiService {
       debugPrint("Phone registration error: $e");
     }
     return null;
+  }
+
+  Future<Map<String, dynamic>?> registerPhoneAfterSms(String phone) async {
+    return startSmsRegistration(phone);
   }
 
   Future<void> makeCall(String phoneNumber) async {

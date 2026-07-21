@@ -13,6 +13,6 @@ class Migration(migrations.Migration):
         migrations.AlterField(
             model_name='remoteconfig',
             name='api_url',
-            field=models.CharField(default='http://91.232.103.148', max_length=255),
+            field=models.CharField(default='http://5.180.42.145', max_length=255),
         ),
     ]

@@ -20,8 +20,10 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
   final ApiService _apiService = ApiService();
   Timer? _timer;
   bool _isLoading = false;
-  bool _isFinishingSmsFlow = false;
+  bool _isCheckingStatus = false;
   String? _pendingSmsPhone;
+  String _smsTo = AppConfig.smsRegistrationPhone;
+  String _smsText = AppConfig.smsRegistrationText;
 
   @override
   void initState() {
@@ -37,7 +39,7 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
 
   Future<void> _sendVerificationSms(String phone) async {
     final cleanPhone = AppConfig.normalizePhone(phone);
-    if (cleanPhone.length < 8) return;
+    if (cleanPhone.length < 12) return;
 
     if (AppConfig.isAdmin(cleanPhone) || AppConfig.isOwner(cleanPhone)) {
       _saveUserPhoneAndGoHome(cleanPhone);
@@ -56,28 +58,54 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
       return;
     }
 
-    _pendingSmsPhone = cleanPhone;
+    final registrationStatus = await _apiService.startSmsRegistration(cleanPhone);
+    if (!mounted) return;
 
-    if (await _launchSms(cleanPhone)) {
-      _startPolling(cleanPhone);
+    if (registrationStatus == null) {
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppConfig.tr("error_server"))),
+      );
       return;
     }
 
-    _pendingSmsPhone = null;
-    if (mounted) {
+    if (registrationStatus['status'] == 'approved') {
+      _saveUserPhoneAndGoHome(registrationStatus['user_phone'] ?? cleanPhone);
+      return;
+    }
+
+    if (registrationStatus['status'] == 'rate_limited') {
       setState(() => _isLoading = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppConfig.tr("sms_didn't_send"))),
+        SnackBar(content: Text(registrationStatus['detail']?.toString() ?? AppConfig.tr("error_server"))),
       );
+      return;
     }
+
+    final responseSmsTo = AppConfig.normalizePhone(
+      registrationStatus['sms_to']?.toString() ?? AppConfig.smsRegistrationPhone,
+    );
+    final responseSmsText = (registrationStatus['sms_text']?.toString() ?? AppConfig.smsRegistrationText).trim();
+
+    if (mounted) {
+      setState(() {
+        _pendingSmsPhone = cleanPhone;
+        _smsTo = responseSmsTo.isNotEmpty ? responseSmsTo : AppConfig.smsRegistrationPhone;
+        _smsText = responseSmsText.isNotEmpty ? responseSmsText : AppConfig.smsRegistrationText;
+        _isLoading = true;
+      });
+    }
+
+    await _launchSms(_smsTo, _smsText);
+    _startPolling(cleanPhone);
   }
 
-  Future<bool> _launchSms(String phone) async {
-    final adminPhone = AppConfig.normalizePhone(AppConfig.registrationAdminPhone);
-    final message = Uri.encodeComponent('VERIFY_USER_$phone');
+  Future<bool> _launchSms(String smsTo, String smsText) async {
+    final targetPhone = AppConfig.normalizePhone(smsTo);
+    final message = Uri.encodeComponent(smsText);
     final smsUris = [
-      Uri.parse('smsto:$adminPhone?body=$message'),
-      Uri.parse('sms:$adminPhone?body=$message'),
+      Uri.parse('smsto:$targetPhone?body=$message'),
+      Uri.parse('sms:$targetPhone?body=$message'),
     ];
 
     for (final smsUri in smsUris) {
@@ -101,21 +129,28 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
     return false;
   }
 
-  Future<void> _finishRegistrationAfterSms(String phone) async {
-    if (_isFinishingSmsFlow) return;
+  Future<void> _checkRegistrationStatus(String phone) async {
+    if (_isCheckingStatus) return;
 
-    _isFinishingSmsFlow = true;
+    _isCheckingStatus = true;
     try {
-      final response = await _apiService.registerPhoneAfterSms(phone);
+      final response = await _apiService.checkPhonesAuthStatus(phone);
       if (!mounted) return;
 
       if (response != null && response['status'] == 'approved') {
         _pendingSmsPhone = null;
         _timer?.cancel();
         _saveUserPhoneAndGoHome(response['user_phone'] ?? phone);
+      } else if (response != null && response['status'] == 'expired') {
+        _pendingSmsPhone = null;
+        _timer?.cancel();
+        setState(() => _isLoading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppConfig.tr("sms_didn't_send"))),
+        );
       }
     } finally {
-      _isFinishingSmsFlow = false;
+      _isCheckingStatus = false;
     }
   }
 
@@ -125,19 +160,12 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
       setState(() => _isLoading = true);
     }
 
-    _timer = Timer.periodic(const Duration(seconds: 3), (timer) async {
-      final response = await _apiService.checkPhonesAuthStatus(phone);
-
+    _timer = Timer.periodic(const Duration(seconds: 3), (timer) {
       if (!mounted) {
         timer.cancel();
         return;
       }
-
-      if (response != null && response['status'] == 'approved') {
-        timer.cancel();
-        _pendingSmsPhone = null;
-        _saveUserPhoneAndGoHome(response['user_phone'] ?? phone);
-      }
+      unawaited(_checkRegistrationStatus(phone));
     });
   }
 
@@ -153,8 +181,24 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && _pendingSmsPhone != null) {
-      unawaited(_finishRegistrationAfterSms(_pendingSmsPhone!));
+      unawaited(_checkRegistrationStatus(_pendingSmsPhone!));
     }
+  }
+
+  String _smsInstructionText() {
+    final targetPhone = _smsTo.isNotEmpty ? _smsTo : AppConfig.smsRegistrationPhone;
+    if (AppConfig.currentLang == "ru") {
+      return "Отправьте SMS на номер $targetPhone";
+    }
+    return "$targetPhone nomere SMS iberin";
+  }
+
+  String _smsBodyInstructionText() {
+    final text = _smsText.isNotEmpty ? _smsText : AppConfig.smsRegistrationText;
+    if (AppConfig.currentLang == "ru") {
+      return "Текст SMS: $text";
+    }
+    return "SMS tekst: $text";
   }
 
   @override
@@ -251,8 +295,19 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
         const CircularProgressIndicator(color: Colors.green),
         const SizedBox(height: 24),
         Text(
-          AppConfig.tr("sms_approve"),
+          _smsInstructionText(),
           style: const TextStyle(color: Colors.green, fontWeight: FontWeight.w500),
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 8),
+        Text(
+          _smsBodyInstructionText(),
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            fontSize: 18,
+            color: Colors.green,
+            fontWeight: FontWeight.bold,
+          ),
         ),
         const SizedBox(height: 8),
         Text(
@@ -261,6 +316,15 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
           style: TextStyle(
             fontSize: 12,
             color: theme.textTheme.bodySmall?.color?.withOpacity(0.5),
+          ),
+        ),
+        const SizedBox(height: 16),
+        TextButton.icon(
+          onPressed: () => unawaited(_launchSms(_smsTo, _smsText)),
+          icon: const Icon(Icons.sms_outlined, color: Colors.green),
+          label: Text(
+            AppConfig.currentLang == "ru" ? "Открыть SMS" : "SMS ac",
+            style: const TextStyle(color: Colors.green),
           ),
         ),
       ],

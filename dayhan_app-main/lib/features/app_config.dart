@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class AppConfig {
-  static const String productionBaseUrl = "http://91.232.103.148";
+  static const String productionBaseUrl = "http://5.180.42.145";
   static const String _envBaseUrl = String.fromEnvironment('API_BASE_URL');
 
   static String get _defaultBaseUrl {
@@ -24,9 +24,6 @@ class AppConfig {
       baseUrl,
       _defaultBaseUrl,
       productionBaseUrl,
-      "http://127.0.0.1:8000",
-      "http://localhost:8000",
-      "http://10.0.2.2:8000",
     ];
     final seen = <String>{};
     return candidates
@@ -36,6 +33,8 @@ class AppConfig {
   }
 
   static const String registrationAdminPhone = "+99362365795";
+  static String smsRegistrationPhone = "+99372150851";
+  static String smsRegistrationText = "DAYHAN";
   static const String ownerPhone = "+99364300191";
   static String currentLang = "tm";
   static Map<String, String> _localizedStrings = {};
@@ -63,6 +62,10 @@ class AppConfig {
 
     if (digitsOnly.startsWith('00')) {
       digitsOnly = digitsOnly.substring(2);
+    }
+
+    if (digitsOnly.length == 8) {
+      return '+993$digitsOnly';
     }
 
     if (rawPhone.startsWith('+') || digitsOnly.startsWith('993')) {

@@ -18,7 +18,7 @@ class Migration(migrations.Migration):
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
                 ('admin_numbers', models.JSONField(default=apps.settings_config.models.default_admin_numbers)),
                 ('owner_numbers', models.JSONField(default=apps.settings_config.models.default_owner_numbers)),
-                ('api_url', models.CharField(default='http://91.232.103.33', max_length=255)),
+                ('api_url', models.CharField(default='http://5.180.42.145', max_length=255)),
                 ('maintenance_mode', models.BooleanField(default=False)),
                 ('translations', models.JSONField(default=apps.settings_config.models.default_translations)),
                 ('updated_at', models.DateTimeField(auto_now=True)),
