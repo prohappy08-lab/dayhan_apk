@@ -3,7 +3,7 @@ import json
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from .models import Phone
+from .models import IncomingSMS, Phone
 
 
 SMS_GATEWAY_TOKEN = "test-token-abcdefghijklmnopqrstuvwxyz123456"
@@ -34,7 +34,6 @@ class SmsRegistrationTests(TestCase):
             "sender": phone,
             "message": "DAYHAN",
             "received_at": timezone.now().isoformat(),
-            "device_message_id": "sms-forwarder-1",
             "gateway_token": SMS_GATEWAY_TOKEN,
         }
         response = self.client.post(
@@ -45,6 +44,70 @@ class SmsRegistrationTests(TestCase):
 
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.json()["confirmed_phones"], [phone])
+        self.assertTrue(Phone.objects.filter(phone=phone).exists())
+        sms = IncomingSMS.objects.get(sender_phone=phone)
+        self.assertTrue(sms.device_message_id)
+
+    def test_sms_forwarder_payload_without_id_is_deduplicated(self):
+        phone = "+99365000004"
+        received_at = timezone.now().isoformat()
+        self.client.post(
+            "/auth/register",
+            data=json.dumps({"phone": phone}),
+            content_type="application/json",
+        )
+
+        payload = {
+            "sender": "{in-number}".replace("{in-number}", phone),
+            "message": "{msg}".replace("{msg}", "DAYHAN"),
+            "received_at": "{time}".replace("{time}", received_at),
+            "source_device_id": "{in-sim}".replace("{in-sim}", "SIM1"),
+            "filter_name": "{filter-name}".replace("{filter-name}", "dayhan-register"),
+            "gateway_token": SMS_GATEWAY_TOKEN,
+        }
+
+        first_response = self.client.post(
+            "/auth/sms/inbox",
+            data=json.dumps(payload),
+            content_type="application/json",
+        )
+        second_response = self.client.post(
+            "/auth/sms/inbox",
+            data=json.dumps(payload),
+            content_type="application/json",
+        )
+
+        self.assertEqual(first_response.status_code, 201)
+        self.assertEqual(first_response.json()["stored"], 1)
+        self.assertEqual(second_response.status_code, 201)
+        self.assertEqual(second_response.json()["stored"], 0)
+        self.assertEqual(second_response.json()["duplicates"], 1)
+        self.assertEqual(IncomingSMS.objects.filter(sender_phone=phone).count(), 1)
+
+    def test_recent_sms_before_pending_attempt_can_confirm_registration(self):
+        phone = "+99365000005"
+        payload = {
+            "sender": phone,
+            "message": "DAYHAN",
+            "received_at": timezone.now().isoformat(),
+            "source_device_id": "SIM1-dayhan-register",
+            "gateway_token": SMS_GATEWAY_TOKEN,
+        }
+
+        inbox_response = self.client.post(
+            "/auth/sms/inbox",
+            data=json.dumps(payload),
+            content_type="application/json",
+        )
+        register_response = self.client.post(
+            "/auth/register",
+            data=json.dumps({"phone": phone}),
+            content_type="application/json",
+        )
+
+        self.assertEqual(inbox_response.status_code, 201)
+        self.assertEqual(register_response.status_code, 200)
+        self.assertEqual(register_response.json()["status"], "approved")
         self.assertTrue(Phone.objects.filter(phone=phone).exists())
 
     def test_sms_inbox_rejects_missing_token(self):
@@ -87,3 +150,27 @@ class SmsRegistrationTests(TestCase):
 
             self.assertEqual(response.status_code, 201)
             self.assertEqual(response.json()["confirmed_phones"], [phone])
+
+    def test_sms_inbox_accepts_misspelled_gateway_header(self):
+        phone = "+99365000030"
+        self.client.post(
+            "/auth/register",
+            data=json.dumps({"phone": phone}),
+            content_type="application/json",
+        )
+        payload = {
+            "sender": phone,
+            "message": "DAYHAN",
+            "received_at": timezone.now().isoformat(),
+            "source_device_id": "SIM1-dayhan-register",
+        }
+
+        response = self.client.post(
+            "/auth/sms/inbox",
+            data=json.dumps(payload),
+            content_type="application/json",
+            HTTP_X_SMS_GATEWAY_TOKE=SMS_GATEWAY_TOKEN,
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.json()["confirmed_phones"], [phone])

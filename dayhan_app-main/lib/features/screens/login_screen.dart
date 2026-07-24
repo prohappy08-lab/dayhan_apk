@@ -96,8 +96,16 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
       });
     }
 
-    await _launchSms(_smsTo, _smsText);
     _startPolling(cleanPhone);
+    final launched = await _launchSms(_smsTo, _smsText);
+    if (!launched && mounted) {
+      _timer?.cancel();
+      _pendingSmsPhone = null;
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppConfig.tr("sms_didn't_send"))),
+      );
+    }
   }
 
   Future<bool> _launchSms(String smsTo, String smsText) async {
@@ -110,10 +118,6 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
 
     for (final smsUri in smsUris) {
       try {
-        if (!await canLaunchUrl(smsUri)) {
-          continue;
-        }
-
         final launched = await launchUrl(
           smsUri,
           mode: LaunchMode.externalApplication,
@@ -316,15 +320,6 @@ class _LoginScreenState extends State<LoginScreen> with WidgetsBindingObserver {
           style: TextStyle(
             fontSize: 12,
             color: theme.textTheme.bodySmall?.color?.withOpacity(0.5),
-          ),
-        ),
-        const SizedBox(height: 16),
-        TextButton.icon(
-          onPressed: () => unawaited(_launchSms(_smsTo, _smsText)),
-          icon: const Icon(Icons.sms_outlined, color: Colors.green),
-          label: Text(
-            AppConfig.currentLang == "ru" ? "Открыть SMS" : "SMS ac",
-            style: const TextStyle(color: Colors.green),
           ),
         ),
       ],

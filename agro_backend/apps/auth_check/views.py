@@ -154,6 +154,7 @@ class IncomingSMSIngestAPIView(APIView):
         expected_token = str(getattr(settings, "SMS_GATEWAY_TOKEN", "") or "")
         provided_token = str(
             request.headers.get("X-SMS-GATEWAY-TOKEN")
+            or request.headers.get("X-SMS-GATEWAY-TOKE")
             or request_data.get("gateway_token")
             or request_data.get("gatewayToken")
             or request_data.get("sms_gateway_token")

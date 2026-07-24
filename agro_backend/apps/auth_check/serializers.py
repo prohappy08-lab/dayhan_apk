@@ -1,4 +1,5 @@
 """Сериализаторы приложения проверки телефона."""
+import hashlib
 from datetime import datetime, timezone as datetime_timezone
 
 from django.utils.dateparse import parse_datetime
@@ -85,7 +86,8 @@ class IncomingSMSItemSerializer(serializers.Serializer):
 
             if not data.get("sender_phone") and not data.get("sender"):
                 data["sender_phone"] = (
-                    data.get("from")
+                    data.get("in-number")
+                    or data.get("from")
                     or data.get("from_number")
                     or data.get("phone")
                     or data.get("address")
@@ -104,7 +106,17 @@ class IncomingSMSItemSerializer(serializers.Serializer):
                 data["received_at"] = data.get("time") or data.get("date") or data.get("timestamp")
 
             if not data.get("device_message_id"):
-                data["device_message_id"] = data.get("id") or data.get("message_id") or data.get("sms_id")
+                data["device_message_id"] = data.get("id") or data.get("message_id") or data.get("sms_id") or ""
+
+            if not data.get("source_device_id"):
+                data["source_device_id"] = (
+                    data.get("in-sim")
+                    or data.get("sim")
+                    or data.get("sim_slot")
+                    or data.get("filter-name")
+                    or data.get("filter_name")
+                    or ""
+                )
 
         return super().to_internal_value(data)
 
@@ -123,9 +135,30 @@ class IncomingSMSItemSerializer(serializers.Serializer):
         attrs["recipient_phone"] = normalize_phone(attrs.get("recipient_phone"))
         attrs["body_normalized"] = body_normalized
         attrs["received_at"] = received_at
-        attrs["source_device_id"] = (attrs.get("source_device_id") or "primary").strip() or "primary"
-        attrs["device_message_id"] = (attrs.get("device_message_id") or "").strip()
+        source_device_id = (attrs.get("source_device_id") or "primary").strip() or "primary"
+        device_message_id = (attrs.get("device_message_id") or "").strip()
+        if not device_message_id:
+            device_message_id = self._auto_device_message_id(
+                source_device_id=source_device_id,
+                sender_phone=sender_phone,
+                body_normalized=body_normalized,
+                received_at=received_at,
+            )
+
+        attrs["source_device_id"] = source_device_id
+        attrs["device_message_id"] = device_message_id
         return attrs
+
+    def _auto_device_message_id(self, source_device_id, sender_phone, body_normalized, received_at):
+        raw = "|".join(
+            [
+                source_device_id,
+                sender_phone,
+                body_normalized,
+                received_at.isoformat(),
+            ]
+        )
+        return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
     def _parse_received_at(self, raw_received_at, raw_received_at_ms=None):
         if raw_received_at_ms is not None:

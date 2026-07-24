@@ -11,7 +11,6 @@ from apps.settings_config.views import normalize_phone
 from .models import IncomingSMS, Phone, SmsRegistrationAttempt
 
 
-SMS_CLOCK_SKEW_SECONDS = 30
 SMS_FUTURE_SKEW_SECONDS = 120
 
 
@@ -128,16 +127,13 @@ def confirm_registration_from_sms(phone):
             attempt.save(update_fields=["status"])
             return False
 
-        attempt_min_received_at = attempt.created_at - timedelta(seconds=SMS_CLOCK_SKEW_SECONDS)
-        valid_received_at = max(min_received_at, attempt_min_received_at)
-
         sms_queryset = (
             IncomingSMS.objects.select_for_update()
             .filter(
                 sender_phone=phone,
                 used_at__isnull=True,
                 body_normalized__in=accepted_texts,
-                received_at__gte=valid_received_at,
+                received_at__gte=min_received_at,
                 received_at__lte=max_received_at,
             )
             .filter(Q(recipient_phone="") | Q(recipient_phone=recipient_phone))
